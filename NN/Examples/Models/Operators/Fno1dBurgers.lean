@@ -410,13 +410,8 @@ def main (args : List String) : IO UInt32 := do
     (k := fun opts rest => do
       let (cfg, rest) ← ModelZoo.orThrow exeName <| BurgersOptions.parse rest
       CLI.requireNoArgs exeName rest
-      let opts :=
-        if opts.useGpu && !opts.fastKernels then
-          { opts with fastKernels := true }
-        else
-          opts
       logRunHeader opts cfg
-      if opts.useGpu then
+      if opts.useGpu && opts.fastKernels then
         IO.println "  spectral path=fused cuFFT RFFT autograd op"
         if opts.backend != .eager then
           IO.println "  note: fused CUDA path uses the eager CUDA tape (ignoring --backend compiled)"

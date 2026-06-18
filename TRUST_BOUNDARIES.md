@@ -5,8 +5,8 @@ parts of the system are inside Lean's proof kernel; others are executable tools,
 external producers whose outputs may be checked by Lean.
 
 This file is the project's trust inventory. It records the assumptions that matter for correctness
-claims: Lean axioms, Prop-valued contracts, CUDA and FFI code, external numeric oracles, PyTorch
-import/export scripts, Julia/Python producers, and artifact-checking conventions.
+claims: Lean axioms, explicit Prop-valued witnesses/contracts, CUDA and FFI code, external numeric
+oracles, PyTorch import/export scripts, Julia/Python producers, and artifact-checking conventions.
 
 ## Reading This File
 
@@ -20,20 +20,21 @@ import/export scripts, Julia/Python producers, and artifact-checking conventions
 
 ## Lean Axioms
 
-- `NN/MLTheory/CROWN/Lyapunov/Oracle.lean`: `crown_oracle` assumes an external CROWN
-  checker has produced a `CrownOracleWitness lyap cert`; given that witness, the certificate
-  soundly bounds `V` and `Vdot` over the stated region.
 - `NN/Runtime/Autograd/Engine/Cuda/Trusted.lean`: `instNonemptyBuffer` is the nonemptiness witness
   Lean needs for opaque extern declarations returning `Cuda.Buffer`. It does not allocate or
   validate a CUDA buffer; real buffers still come from explicit FFI constructors/copy operations.
-- `scripts/checks/repo_lint.py` allowlists these exact axiom names. New axioms must be added here
+- `NN/Runtime/PyTorch/ATen.lean`: `instNonemptyTensor` is the same kind of runtime inhabitance
+  witness for opaque extern declarations returning an ATen tensor handle. It does not allocate,
+  validate, or prove anything about a PyTorch tensor; real tensor values still come from the native
+  ATen bridge constructors.
+- `scripts/checks/repo_lint.py` allowlists this exact axiom name. New axioms must be added here
   deliberately and documented in this file.
 
 You can inspect theorem dependencies inside Lean with:
 
 ```lean
 #print axioms Runtime.Autograd.Cuda.instNonemptyBuffer
-#print axioms NN.MLTheory.CROWN.Lyapunov.crown_oracle
+#print axioms NN.Runtime.PyTorch.ATen.instNonemptyTensor
 ```
 
 For an audit from the shell:
@@ -51,6 +52,8 @@ make those assumptions visible.
 
 Important examples include:
 
+- `NN.MLTheory.CROWN.Lyapunov.CrownOracleWitness`, an explicit externally supplied witness carrying
+  the CROWN/Lyapunov `V` and `Vdot` bounds used by the Lyapunov certificate theorems.
 - `TorchLean.Floats.IEEE754.Float32Bridge.RuntimeFloat32MatchesIEEE32Exec`, the runtime contract
   that Lean `Float32` primitives match the executable IEEE32 model at the bit level.
 - `NN.MLTheory.CROWN.CrownTransferSound`, the transfer-rule soundness assumption used by
@@ -60,14 +63,21 @@ Important examples include:
 
 ## Opaque Non-FFI Declarations
 
-- `NN.MLTheory.CROWN.Lyapunov.CrownOracleWitness` is an abstract witness type for the external
-  Lyapunov oracle.
 - `NN.MLTheory.CROWN.betaAt` is an executable wrapper around a length-checked beta-phase array
   lookup. It keeps the checker executable without exposing brittle `Array.get!` internals to every
   proof.
 
 ## CUDA Runtime
 
+- TorchLean's CUDA tape is a native TorchLean FFI backend, not PyTorch/ATen execution. The public
+  runtime keeps handwritten fused kernels behind explicit runtime flags such as `--fast-kernels`;
+  the longer-term production direction is to route ordinary tensor kernels through mature external
+  libraries such as PyTorch/ATen, cuBLAS, cuDNN, or cuFFT and reserve handwritten kernels for
+  proof-carrying, deterministic, or missing-primitive experiments.
+- `NN.Runtime.PyTorch.ATen` is the first optional libtorch/ATen bridge. It exposes small host-array
+  checks and opaque tensor operations (`relu`, elementwise arithmetic, `matmul`, reduction, and
+  CPU/CUDA transfer) through PyTorch's C++ API when the package is built with `-K libtorch=true`;
+  otherwise the same Lean declarations use a C fallback.
 - Files under `csrc/cuda/` are trusted FFI code. Lean checks shape metadata around calls, but kernel
   memory safety, launch behavior, and numerical behavior are outside Lean's proof kernel.
 - `csrc/cuda/tensor/torchlean_cuda_tensor.cu` stores CUDA buffers as float32 and converts Lean `Float`
@@ -134,14 +144,18 @@ Important examples include:
 ## External Numeric Oracles
 
 - CROWN/Lyapunov certificate generation is an external evidence producer when used through the
-  oracle-backed workflow. Lean isolates that assumption behind `crown_oracle`; it does not prove that
-  the external CROWN run was complete or correctly implemented.
+  witness-backed workflow. Lean isolates that assumption behind the explicit
+  `CrownOracleWitness` hypothesis; it does not prove that the external CROWN run was complete or
+  correctly implemented.
 - The Arb / `python-flint` integration under `NN/Floats/Arb/` is an external subprocess backend. It
   is useful for producing high-quality interval evidence, but an Arb response is still an oracle
   result unless the relevant certificate is independently checked in Lean.
 - PyTorch import/export scripts and training helpers are external producers of weights, examples,
   or JSON artifacts. TorchLean can parse and replay those artifacts, but PyTorch training itself is
   not part of Lean's trusted kernel.
+- PyTorch ATen/libtorch calls are native runtime calls, not proofs. Their role is to reuse mature
+  kernels behind a narrow boundary; Lean-side verification still has to connect outputs back to the
+  relevant TorchLean specification or certificate.
 - The optional Julia wrapper `NN/Runtime/External/Julia.lean` follows the same pattern. It resolves
   `TORCHLEAN_JULIA` when set, otherwise falls back to `julia` on `PATH`, and compiles even when Julia
   is not installed. It is intended for “untrusted producer, Lean checker” workflows such as the

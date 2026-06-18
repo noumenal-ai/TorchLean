@@ -34,8 +34,8 @@ VENDORED_DIR_NAMES = {
 
 # Keep the trusted boundary explicit: axioms must be quarantined, named, and documented.
 ALLOWED_AXIOMS = {
-    "NN/MLTheory/CROWN/Lyapunov/Oracle.lean": {"crown_oracle"},
     "NN/Runtime/Autograd/Engine/Cuda/Trusted.lean": {"instNonemptyBuffer"},
+    "NN/Runtime/PyTorch/ATen.lean": {"instNonemptyTensor"},
 }
 
 # Narrow allowlist for linter suppressions that are noisy in facade files but do

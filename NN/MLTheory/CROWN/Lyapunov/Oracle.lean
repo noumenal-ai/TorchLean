@@ -12,16 +12,15 @@ public import NN.Spec.Core.Tensor
 public import NN.Spec.Core.TensorOps
 
 /-!
-# Lyapunov oracle
+# Lyapunov oracle witnesses
 
-We isolate the single oracle assumption used by TorchLean's Lyapunov/CROWN workflow:
-`crown_oracle`.
+This file defines the explicit witness shape used by TorchLean's Lyapunov/CROWN workflow.
 
-Everything else in the Lyapunov verification workflow should reduce to ordinary theorems that *depend*
-on this axiom, but do not introduce additional axioms.
+The external checker is not proved correct by Lean. Instead, downstream theorems are conditional on
+a `CrownOracleWitness` value whose fields are exactly the numeric bound claims needed by the
+Lyapunov proof. This keeps the trust boundary visible without adding a global Lean axiom.
 
 Trust-boundary policy:
-- Repo linting allowlists `axiom crown_oracle` only in this file.
 - Downstream modules should `import NN.MLTheory.CROWN.Lyapunov.Oracle` (directly or via
   `NN.MLTheory.CROWN.Lyapunov.Verification`) rather than defining new trusted axioms.
 
@@ -65,23 +64,29 @@ structure NeuralLyapunov (α : Type) [Context α] (n : Nat) where
 variable {α : Type} [Context α] {n : Nat}
 
 /--
-Opaque witness produced by an external checker that is trusted by project policy for this workflow.
-It attests that the numeric bounds packaged in `cert` are sound for the given `lyap`.
+Externally supplied evidence that the CROWN/Lyapunov bounds in `cert` are sound for `lyap`.
 
-This witness is intentionally *not* constructible inside Lean. It represents an external
-artifact/checker run (e.g. α/β-CROWN) that we treat as a trust boundary.
+The checker that produces this evidence is still outside Lean. The improvement over an axiom is
+that the trust boundary is now a normal hypothesis: theorems say "given a witness carrying these
+bounds" rather than importing a global kernel assumption.
 -/
-opaque CrownOracleWitness (lyap : NeuralLyapunov α n) (cert : LyapunovCert α n) : Type
+structure CrownOracleWitness (lyap : NeuralLyapunov α n) (cert : LyapunovCert α n) : Prop where
+  /-- Bounds on the Lyapunov candidate over the certified box. -/
+  V_bounds :
+    ∀ x, Box.contains cert.region x → cert.V_lo ≤ lyap.V x ∧ lyap.V x ≤ cert.V_hi
+  /-- Bounds on the orbital derivative / decay witness over the certified box. -/
+  Vdot_bounds :
+    ∀ x, Box.contains cert.region x → cert.Vdot_lo ≤ lyap.Vdot x ∧ lyap.Vdot x ≤ cert.Vdot_hi
 
-/--
-Oracle axiom: if the trusted external witness is supplied for a certificate, then the certificate
-bounds hold.
+namespace CrownOracleWitness
 
-This is the only trusted axiom for the Lyapunov oracle approach.
--/
-axiom crown_oracle (lyap : NeuralLyapunov α n) (cert : LyapunovCert α n)
-    (_w : CrownOracleWitness lyap cert) :
-  (∀ x, Box.contains cert.region x → cert.V_lo ≤ lyap.V x ∧ lyap.V x ≤ cert.V_hi) ∧
-  (∀ x, Box.contains cert.region x → cert.Vdot_lo ≤ lyap.Vdot x ∧ lyap.Vdot x ≤ cert.Vdot_hi)
+/-- Package both bound families in the old pair shape used by downstream lemmas. -/
+theorem bounds (lyap : NeuralLyapunov α n) (cert : LyapunovCert α n)
+    (w : CrownOracleWitness lyap cert) :
+    (∀ x, Box.contains cert.region x → cert.V_lo ≤ lyap.V x ∧ lyap.V x ≤ cert.V_hi) ∧
+    (∀ x, Box.contains cert.region x → cert.Vdot_lo ≤ lyap.Vdot x ∧ lyap.Vdot x ≤ cert.Vdot_hi) :=
+  ⟨w.V_bounds, w.Vdot_bounds⟩
+
+end CrownOracleWitness
 
 end NN.MLTheory.CROWN.Lyapunov

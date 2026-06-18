@@ -10,18 +10,18 @@ public import NN.API.CLI
 public import NN.MLTheory.CROWN.Lyapunov.Verification
 
 /-!
-# Pipeline (i): Python-only training/verification, oracle-backed Lean theorem packaging
+# Pipeline (i): Python-only training/verification, witness-backed Lean theorem packaging
 
 This file corresponds to **Figure 7 (i)** in the TorchLean paper (`arXiv:2602.22631`):
 
 - Stage 1 + Stage 2 run in PyTorch (float32) and produce candidate networks + numeric bounds.
 - Lean **does not** re-run α/β-CROWN here.
 - Lean’s role is to assign a precise meaning to the exported numbers and derive the usual
-  “Lyapunov inequalities hold on region R” statement under a single oracle trust boundary.
+  “Lyapunov inequalities hold on region R” statement under an explicit external-witness boundary.
 
 Concretely, the trusted boundary is:
-`crown_oracle : CrownOracleWitness lyap cert →
-  (∀ x ∈ R, V_lo ≤ V(x) ≤ V_hi) ∧ (∀ x ∈ R, Vdot_lo ≤ V̇(x) ≤ Vdot_hi)`.
+`CrownOracleWitness lyap cert`, a Prop-valued record carrying
+`∀ x ∈ R, V_lo ≤ V(x) ≤ V_hi` and `∀ x ∈ R, Vdot_lo ≤ V̇(x) ≤ Vdot_hi`.
 
 Everything after that is ordinary real arithmetic.
 -/

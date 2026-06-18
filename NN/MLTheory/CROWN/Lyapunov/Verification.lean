@@ -17,8 +17,9 @@ Design:
 - `LyapunovCert` packages bounds on a candidate Lyapunov function `V` and its derivative `V̇`
   over a boxed region.
 - `NeuralLyapunov` is an abstract interface for `V` and `V̇` (typically defined from a network).
-- The trusted boundary for this Lyapunov workflow is the oracle axiom `crown_oracle`, quarantined in
-  `NN.MLTheory.CROWN.Lyapunov.Oracle`. Downstream theorems in this file only depend on that axiom.
+- The trusted boundary for this Lyapunov workflow is the explicit `CrownOracleWitness`
+  hypothesis defined in `NN.MLTheory.CROWN.Lyapunov.Oracle`. Downstream theorems in this file
+  only depend on that witness.
 
 The bottom portion specializes to `ℝ` so that strict inequalities like `V_lo > 0 ⟹ V(x) > 0` can be
 discharged by simple order transitivity (`0 < V_lo` and `V_lo ≤ V(x)`).
@@ -39,28 +40,28 @@ theorem v_bounded_below (lyap : NeuralLyapunov α n) (cert : LyapunovCert α n)
     (w : CrownOracleWitness lyap cert)
     (x : Tensor α (.dim n .scalar)) (hx : Box.contains cert.region x) :
     lyap.V x ≥ cert.V_lo :=
-  (crown_oracle lyap cert w).1 x hx |>.1
+  (CrownOracleWitness.bounds lyap cert w).1 x hx |>.1
 
 /-- `V` is bounded above on the certified region. -/
 theorem v_bounded_above (lyap : NeuralLyapunov α n) (cert : LyapunovCert α n)
     (w : CrownOracleWitness lyap cert)
     (x : Tensor α (.dim n .scalar)) (hx : Box.contains cert.region x) :
     lyap.V x ≤ cert.V_hi :=
-  (crown_oracle lyap cert w).1 x hx |>.2
+  (CrownOracleWitness.bounds lyap cert w).1 x hx |>.2
 
 /-- `V̇` is bounded below on the certified region. -/
 theorem vdot_bounded_below (lyap : NeuralLyapunov α n) (cert : LyapunovCert α n)
     (w : CrownOracleWitness lyap cert)
     (x : Tensor α (.dim n .scalar)) (hx : Box.contains cert.region x) :
     lyap.Vdot x ≥ cert.Vdot_lo :=
-  (crown_oracle lyap cert w).2 x hx |>.1
+  (CrownOracleWitness.bounds lyap cert w).2 x hx |>.1
 
 /-- `V̇` is bounded above on the certified region. -/
 theorem vdot_bounded_above (lyap : NeuralLyapunov α n) (cert : LyapunovCert α n)
     (w : CrownOracleWitness lyap cert)
     (x : Tensor α (.dim n .scalar)) (hx : Box.contains cert.region x) :
     lyap.Vdot x ≤ cert.Vdot_hi :=
-  (crown_oracle lyap cert w).2 x hx |>.2
+  (CrownOracleWitness.bounds lyap cert w).2 x hx |>.2
 
 theorem V_bounded_below (lyap : NeuralLyapunov α n) (cert : LyapunovCert α n)
     (w : CrownOracleWitness lyap cert)
@@ -91,7 +92,7 @@ theorem quantitative_bounds (lyap : NeuralLyapunov α n) (cert : LyapunovCert α
     (w : CrownOracleWitness lyap cert) :
     (∀ x, Box.contains cert.region x → cert.V_lo ≤ lyap.V x ∧ lyap.V x ≤ cert.V_hi) ∧
     (∀ x, Box.contains cert.region x → cert.Vdot_lo ≤ lyap.Vdot x ∧ lyap.Vdot x ≤ cert.Vdot_hi) :=
-  crown_oracle lyap cert w
+  CrownOracleWitness.bounds lyap cert w
 
 end NN.MLTheory.CROWN.Lyapunov
 

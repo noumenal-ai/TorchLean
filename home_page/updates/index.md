@@ -111,10 +111,10 @@ Validation for this update included:
 - `lake build -K cuda=true`
 - `lake exe torchlean mlp --cpu --steps 10 --log false`
 - `lake exe torchlean mlp --steps 10 --dtype float --backend eager --log false`
-- `lake exe -K cuda=true torchlean mlp --cuda --fast-kernels --steps 1000 --log false`
+- `lake exe -K cuda=true torchlean mlp --cuda --steps 1000 --log false`
 - `lake exe -K cuda=true torchlean cnn --cuda --steps 1000 --log false`
-- `lake exe -K cuda=true torchlean gpt2 --cuda --fast-kernels --steps 1200 --generate 0 --log false`
-- `lake exe -K cuda=true torchlean fno1d_burgers --cuda --fast-kernels --steps 50 --log false`
+- `lake exe -K cuda=true torchlean gpt2 --cuda --steps 1200 --generate 0 --log false`
+- `lake exe -K cuda=true torchlean fno1d_burgers --cuda --steps 50 --log false`
 
 The validation commands above checked two things: representative losses or MSE
 values went down, and the CUDA allocator stayed bounded on the exercised runs.

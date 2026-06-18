@@ -123,10 +123,16 @@ trust_boundaries:
         Provides the nonemptiness witness Lean needs for opaque extern
         declarations returning the CUDA buffer type; real buffers still come
         from explicit FFI constructors/copy operations.
-    - name: NN.MLTheory.CROWN.Lyapunov.crown_oracle
+    - name: NN.Runtime.PyTorch.ATen.instNonemptyTensor
       purpose: >
-        Assumes an external CROWN oracle witness establishes the stated
-        Lyapunov certificate bounds.
+        Provides the nonemptiness witness Lean needs for opaque extern
+        declarations returning the optional ATen tensor handle; real tensors
+        still come from explicit libtorch/ATen bridge constructors.
+  explicit_prop_witnesses:
+    - name: NN.MLTheory.CROWN.Lyapunov.CrownOracleWitness
+      purpose: >
+        Carries externally supplied CROWN/Lyapunov bound claims as an explicit
+        Prop hypothesis instead of adding a Lean axiom.
   opaque_runtime_declarations:
     description: >
       CUDA buffers, kernel entrypoints, external oracles, and selected executable

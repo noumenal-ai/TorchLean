@@ -83,6 +83,8 @@ structure RuntimeSettings where
   fastKernels : Bool := false
   /-- CUDA matmul precision for fast kernels. -/
   fastGpuMatmulPrecision : _root_.Runtime.Autograd.FastKernels.GpuMatmulPrecision := .fp32
+  /-- Native CUDA kernel provider for eager inference. -/
+  nativeKernels : _root_.Runtime.Autograd.Torch.NativeKernels := .aten
 
 /--
 Task carried by the unified public trainer.

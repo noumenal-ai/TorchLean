@@ -14,6 +14,59 @@ private def cudaEnabled : Bool :=
   | some v => v == "true" || v == "1"
   | none => false
 
+/-- Whether Lake should build the optional PyTorch ATen/libtorch native bridge. -/
+private def libtorchEnabled : Bool :=
+  match get_config? libtorch with
+  | some v => v == "true" || v == "1"
+  | none => false
+
+/-- PyTorch include root, for example `.../site-packages/torch/include`. -/
+private def torchInclude : String :=
+  match get_config? torch_include with
+  | some v =>
+      let s := v.trimAscii.toString
+      if s.isEmpty then
+        panic! "libtorch=true requires -K torch_include=/path/to/site-packages/torch/include"
+      else
+        s
+  | none => panic! "libtorch=true requires -K torch_include=/path/to/site-packages/torch/include"
+
+/-- PyTorch C++ API include root, for example `.../torch/include/torch/csrc/api/include`. -/
+private def torchApiInclude : String :=
+  match get_config? torch_api_include with
+  | some v =>
+      let s := v.trimAscii.toString
+      if s.isEmpty then
+        panic! "libtorch=true requires -K torch_api_include=/path/to/site-packages/torch/include/torch/csrc/api/include"
+      else
+        s
+  | none => panic! "libtorch=true requires -K torch_api_include=/path/to/site-packages/torch/include/torch/csrc/api/include"
+
+/-- PyTorch library root, for example `.../site-packages/torch/lib`. -/
+private def torchLib : String :=
+  match get_config? torch_lib with
+  | some v =>
+      let s := v.trimAscii.toString
+      if s.isEmpty then
+        panic! "libtorch=true requires -K torch_lib=/path/to/site-packages/torch/lib"
+      else
+        s
+  | none => panic! "libtorch=true requires -K torch_lib=/path/to/site-packages/torch/lib"
+
+/-- C++ standard-library ABI flag used by the installed PyTorch wheel. -/
+private def torchCxx11Abi : String :=
+  match get_config? torch_cxx11_abi with
+  | some v => v.trimAscii.toString
+  | none => "1"
+
+/-- Optional directory containing the GNU `libstdc++` used by the PyTorch wheel. -/
+private def torchCxxLibArgs : Array String :=
+  match get_config? torch_cxx_lib with
+  | some v =>
+      let s := v.trimAscii.toString
+      if s.isEmpty then #[] else #[s ++ "/libstdc++.so", "-L", s, "-Wl,-rpath," ++ s]
+  | none => #[]
+
 /-- Normalize and lightly validate a CUDA toolkit root passed through `-K cuda_home=...`. -/
 private def cleanCudaHome (p : String) : String :=
   let h := p.trimAscii.toString
@@ -31,7 +84,7 @@ private def cudaHome : String :=
   | none => "/usr/local/cuda"
 
 /-- Native link flags selected by the `cuda` Lake option. -/
-private def nativeLinkArgs : Array String :=
+private def cudaLinkArgs : Array String :=
   if cudaEnabled then
     #[
       "-L", s!"{cudaHome}/lib64",
@@ -46,6 +99,22 @@ private def nativeLinkArgs : Array String :=
     -- CPU stubs call functions from `math.h`; Linux keeps these in `libm`.
     -- Keep libstdc++ for mixed native objects when switching between CPU and CUDA builds.
     #["-lm", "-lstdc++"]
+
+/-- Native link flags selected by the optional `libtorch` Lake option. -/
+private def libtorchLinkArgs : Array String :=
+  if libtorchEnabled then
+    torchCxxLibArgs ++ #[
+      "-L", torchLib,
+      "-ltorch", "-ltorch_cpu", "-lc10",
+      "-lstdc++",
+      "-Wl,-rpath," ++ torchLib
+    ]
+  else
+    #[]
+
+/-- Native link flags for all configured native backends. -/
+private def nativeLinkArgs : Array String :=
+  cudaLinkArgs ++ libtorchLinkArgs
 
 package TorchLean where
   version := v!"0.1.0"
@@ -103,6 +172,34 @@ private def nativeIncludeArgs (pkg : Package) : Array String :=
     "-I", (pkg.dir / "csrc/cuda/conv_pool").toString
   ]
 
+/-- Build the optional ATen/libtorch bridge, or its portable C fallback. -/
+private def buildATenBackendLib (pkg : Package) := do
+  let lean ← getLeanInstall
+  let libFile := pkg.buildDir / nameToStaticLib "torchlean_aten"
+  if libtorchEnabled then
+    let srcJob ← inputFile (pkg.dir / "csrc/aten/torchlean_aten.cpp") false
+    let oFile := pkg.buildDir / "torchlean_aten.o"
+    let oJob ← buildO oFile srcJob
+      (#[
+        "-I", lean.includeDir.toString,
+        "-I", (pkg.dir / "csrc/cuda/common").toString,
+        "-I", torchInclude,
+        "-I", torchApiInclude,
+        "-std=c++17", "-O2", "-fPIC",
+        "-D_GLIBCXX_USE_CXX11_ABI=" ++ torchCxx11Abi
+      ]) #[] "c++"
+    buildStaticLib libFile #[oJob]
+  else
+    let srcJob ← inputFile (pkg.dir / "csrc/aten/torchlean_aten_stub.c") false
+    let oFile := pkg.buildDir / "torchlean_aten_stub.o"
+    let oJob ← buildO oFile srcJob
+      (#[
+        "-I", lean.includeDir.toString,
+        "-I", (pkg.dir / "csrc/cuda/common").toString,
+        "-O2", "-fPIC"
+      ]) #[] "cc"
+    buildStaticLib libFile #[oJob]
+
 /-- Build one native backend library for the current Lake configuration. -/
 private def buildNativeBackendLib (pkg : Package) (spec : NativeBackendLib) := do
   let lean ← getLeanInstall
@@ -125,6 +222,29 @@ private def buildNativeBackendLib (pkg : Package) (spec : NativeBackendLib) := d
       (#["-I", lean.includeDir.toString] ++ includeArgs ++ #["-O2", "-fPIC"])
       #[] "cc"
     buildStaticLib libFile #[oJob]
+
+/--
+Native backend for `torchlean_aten`: ATen/libtorch when built with `-K libtorch=true`, else C stub.
+
+Example local PyTorch-wheel build:
+
+```bash
+TORCH_INCLUDE=$(python3 -c 'from torch.utils.cpp_extension import include_paths; print(include_paths()[0])')
+TORCH_API_INCLUDE=$(python3 -c 'from torch.utils.cpp_extension import include_paths; print(include_paths()[1])')
+TORCH_LIB=$(python3 -c 'from torch.utils.cpp_extension import library_paths; print(library_paths()[0])')
+TORCH_ABI=$(python3 -c 'import torch; print(int(torch._C._GLIBCXX_USE_CXX11_ABI))')
+TORCH_CXX_LIB=$(python3 -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')
+lake -R -K libtorch=true \
+  -K torch_include="$TORCH_INCLUDE" \
+  -K torch_api_include="$TORCH_API_INCLUDE" \
+  -K torch_lib="$TORCH_LIB" \
+  -K torch_cxx11_abi="$TORCH_ABI" \
+  -K torch_cxx_lib="$TORCH_CXX_LIB" \
+  build nn_tests_suite
+```
+-/
+extern_lib torchlean_aten (pkg) :=
+  buildATenBackendLib pkg
 
 /-- Native backend for `torchlean_dgemm_cuda`: CUDA+cuBLAS when `-K cuda=true`, else C stub. -/
 extern_lib torchlean_dgemm_cuda (pkg) :=
@@ -184,6 +304,11 @@ lean_exe torchlean_lint where
 -- CUDA build: `lake build -R -K cuda=true`
 lean_exe torchlean where
   root := `NN.Examples.Models.Runner
+
+-- Native backend timing harness:
+--   lake exe torchlean_backend_bench -- --iters 20 --out build/backend_bench/torchlean_backends.csv
+lean_exe torchlean_backend_bench where
+  root := `NN.Benchmarks.BackendBench
 
 -- API documentation (HTML) via `lake build NN:docs`.
 require «doc-gen4» from git

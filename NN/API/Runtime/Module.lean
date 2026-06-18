@@ -136,6 +136,7 @@ Supported flags (parsed by `ExecConfig.parseAndStrip`):
 - `--cpu` / `--cuda` (eager device selection)
 - `--fast-kernels` (eager-only performance hooks, no effect on compiled backend)
 - `--fast-gpu-matmul-precision fp32|fp64` (fast-kernel CUDA matmul precision)
+- `--native-kernels aten|custom-cuda` (CUDA eager inference kernel provider)
 -/
 structure ExecConfig where
   /-- Scalar dtype selection. -/
@@ -152,6 +153,8 @@ structure ExecConfig where
   fastKernels : Bool := false
   /-- GPU precision for fast-kernel matmul over Lean `Float` tensors. -/
   fastGpuMatmulPrecision : GpuMatmulPrecision := .fp32
+  /-- Native CUDA kernel provider for eager inference. -/
+  nativeKernels : NativeKernels := .aten
   deriving Repr, DecidableEq
 
 namespace ExecConfig
@@ -174,6 +177,15 @@ def parseFastGpuMatmulPrecision (v : String) : Except String GpuMatmulPrecision 
   else
     throw s!"unknown --fast-gpu-matmul-precision {v} (supported: fp32 | fp64)"
 
+/-- Parse a native CUDA kernel-provider selector. -/
+def parseNativeKernels (v : String) : Except String NativeKernels := do
+  if v == "aten" || v == "libtorch" || v == "pytorch" then
+    pure .aten
+  else if v == "custom-cuda" || v == "cuda" || v == "torchlean-cuda" then
+    pure .customCuda
+  else
+    throw s!"unknown --native-kernels {v} (supported: aten | custom-cuda)"
+
 /--
 Parse CLI flags handled by `ExecConfig` and return `(cfg, rest)`.
 
@@ -182,6 +194,7 @@ Consumed flags:
 - `--cpu` / `--cuda` (boolean flags; last one wins; removed from `rest`),
 - `--fast-kernels` (boolean flag; removed from `rest`).
 - `--fast-gpu-matmul-precision fp32|fp64` (at most once).
+- `--native-kernels aten|custom-cuda` (at most once).
 
 All dtype/Float32 selection flags are delegated to `DType.parseAndStripWithDefault`.
 
@@ -197,6 +210,8 @@ def parseAndStripWithDefaultDType (args : List String) (defaultDType : DType) :
     CLI.takeParsedFlagDefault args1 "backend" "eager" parseBackend
   let (fastGpuMatmulPrecision, args3) ←
     CLI.takeParsedFlagDefault args2 "fast-gpu-matmul-precision" "fp32" parseFastGpuMatmulPrecision
+  let (nativeKernels, args4) ←
+    CLI.takeParsedFlagDefault args3 "native-kernels" "aten" parseNativeKernels
   let rec go (useGpu fastKernels : Bool) (acc : List String) :
       List String → (Bool × Bool × List String)
     | [] => (useGpu, fastKernels, acc.reverse)
@@ -209,13 +224,14 @@ def parseAndStripWithDefaultDType (args : List String) (defaultDType : DType) :
           go useGpu true acc as
         else
           go useGpu fastKernels (a :: acc) as
-  let (useGpu, fastKernels, rest) := go false false [] args3
+  let (useGpu, fastKernels, rest) := go false false [] args4
   pure ({
     dtype := dtype,
     backend := backend,
     useGpu := useGpu,
     fastKernels := fastKernels,
-    fastGpuMatmulPrecision := fastGpuMatmulPrecision
+    fastGpuMatmulPrecision := fastGpuMatmulPrecision,
+    nativeKernels := nativeKernels
   }, rest)
 
 /-- Convert a parsed CLI execution config to runtime `Options`. -/
@@ -224,7 +240,8 @@ def toOptions (cfg : ExecConfig) (seed : Nat := 0) : Options :=
     seed := seed
     useGpu := cfg.useGpu
     fastKernels := cfg.fastKernels
-    fastGpuMatmulPrecision := cfg.fastGpuMatmulPrecision }
+    fastGpuMatmulPrecision := cfg.fastGpuMatmulPrecision
+    nativeKernels := cfg.nativeKernels }
 
 /-- Parse CLI flags with the standard TorchLean default dtype policy. -/
 def parseAndStrip (args : List String) : Except String (ExecConfig × List String) := do
@@ -236,14 +253,16 @@ def log (cfg : ExecConfig) : IO Unit := do
   DType.log cfg.dtype
   IO.println s!"[TorchLean] backend: {reprStr cfg.backend}"
   IO.println s!"[TorchLean] device: {if cfg.useGpu then "cuda" else "cpu"}"
+  IO.println s!"[TorchLean] nativeKernels: {reprStr cfg.nativeKernels}"
   IO.println s!"[TorchLean] fastKernels: {cfg.fastKernels}"
   IO.println s!"[TorchLean] fastGpuMatmulPrecision: {reprStr cfg.fastGpuMatmulPrecision}"
 
 end ExecConfig
 
 /--
-Parse runtime flags (`--dtype`, `--backend`, `--cpu|--cuda`, `--fast-kernels`,
-`--fast-gpu-matmul-precision`) and choose an executable scalar `α`, then call `k` with:
+Parse runtime flags (`--dtype`, `--backend`, `--cpu|--cuda`, `--native-kernels`,
+`--fast-kernels`, `--fast-gpu-matmul-precision`) and choose an executable scalar `α`, then call
+`k` with:
 - `cast : Float → α` for building inputs from literals
 - `opts : Options` selecting the backend/kernel mode
 - `rest : List String` containing the remaining CLI arguments
@@ -272,7 +291,7 @@ def withRuntime
 
 /--
 Instantiate a `ScalarModuleDef` under CLI runtime flags (`--dtype`, `--backend`, `--cpu|--cuda`,
-  `--fast-kernels`, `--fast-gpu-matmul-precision`), then call a continuation.
+  `--native-kernels`, `--fast-kernels`, `--fast-gpu-matmul-precision`), then call a continuation.
 
 This provides the cast function `Float → α` so call sites can build inputs from float literals.
 -/
@@ -408,8 +427,9 @@ def runUsage (exeName : String) : String :=
     , "  --dtype float|ieee754exec"
     , "  --backend eager|compiled"
     , "  --seed N"
+    , "  --native-kernels aten|custom-cuda"
     , "  --fast-kernels"
-    , "  --fast-gpu-matmul-precision fp32|tf32"
+    , "  --fast-gpu-matmul-precision fp32|fp64"
     , ""
     , "Use the example documentation or `lake exe torchlean --help` for command-specific flags."
     ]
@@ -420,7 +440,7 @@ CLI entrypoint helper for executable `main` functions.
 This parses:
 - `--seed N` (via `API.CLI.takeSeed`), and
 - runtime execution flags (`--dtype`, `--float32-mode`, `--backend`, `--cpu|--cuda`,
-  `--fast-kernels`, `--fast-gpu-matmul-precision`),
+  `--native-kernels`, `--fast-kernels`, `--fast-gpu-matmul-precision`),
 then executes the chosen `RunAction`.
 
 It also seeds TorchLean's global RNG stream (`API.rand`) so code that draws init seeds via

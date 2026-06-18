@@ -14,6 +14,7 @@ public import NN.Runtime.Autograd.Engine.Cuda.Kernels
 public import NN.Runtime.Autograd.Engine.Cuda.ConvPool
 public import NN.Runtime.Autograd.Engine.Cuda.Ops
 public import NN.Runtime.Autograd.Engine.Cuda.Shape
+public import NN.Runtime.PyTorch.ATen
 import Batteries.Data.Vector.Lemmas
 import Init.Data.Vector.Lemmas
 import Mathlib.Algebra.Order.Algebra
@@ -73,6 +74,18 @@ inductive Device where
 deriving Repr, DecidableEq
 
 /--
+Native kernel provider for CUDA eager inference.
+
+`aten` calls the optional libtorch/ATen bridge when it is linked and CUDA is available. If ATen is
+not linked, runtime code falls back to the existing custom CUDA tape. `customCuda` forces the
+handwritten TorchLean CUDA kernels.
+-/
+inductive NativeKernels where
+  | aten
+  | customCuda
+deriving Repr, DecidableEq
+
+/--
 Options controlling the behavior of the Torch-style front-end.
 
 PyTorch comparison: these are approximately "session/global" settings (e.g. default `requires_grad`,
@@ -109,6 +122,20 @@ structure Options where
   -/
   fastGpuMatmulPrecision : Runtime.Autograd.FastKernels.GpuMatmulPrecision := .fp32
   /--
+  Native CUDA kernel provider for eager inference hot paths.
+
+  The default is ATen/libtorch when TorchLean was built with `-K libtorch=true`; otherwise the
+  fallback remains the custom CUDA tape. Training/backward still uses the custom CUDA autograd tape.
+  -/
+  nativeKernels : NativeKernels := .aten
+  /--
+  Run the eager session as a forward-only/no-grad session.
+
+  This enables inference-only native providers such as ATen. Training code leaves this false so
+  backward still sees the regular autograd tape.
+  -/
+  noGrad : Bool := false
+  /--
   Eager execution on CUDA.
 
   When `true` and `backend = .eager`, the eager session uses the CUDA tape
@@ -130,6 +157,13 @@ def device (opts : Options) : Device :=
 /-- Return a copy of the options that selects the requested execution device. -/
 def toDevice (opts : Options) (d : Device) : Options :=
   { opts with useGpu := d == .cuda }
+
+/-- Whether this option set should use ATen/libtorch for CUDA no-grad inference. -/
+def useATenInference (opts : Options) : Bool :=
+  -- Keep this deliberately strict. If `noGrad` is false, TorchLean must keep its own tape so
+  -- backward and optimizers still see the usual parameter/gradient objects.
+  opts.noGrad && opts.useGpu && opts.nativeKernels == .aten
+    && NN.Runtime.PyTorch.ATen.available && NN.Runtime.PyTorch.ATen.cudaAvailable
 
 end Options
 

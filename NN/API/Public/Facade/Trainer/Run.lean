@@ -88,6 +88,12 @@ def withFastGpuMatmulPrecision
     (precision : _root_.Runtime.Autograd.FastKernels.GpuMatmulPrecision) : RunConfig :=
   { run with fastGpuMatmulPrecision := precision }
 
+/-- Override the native CUDA kernel provider used for eager no-grad inference. -/
+def withNativeKernels
+    (run : RunConfig)
+    (nativeKernels : _root_.Runtime.Autograd.Torch.NativeKernels) : RunConfig :=
+  { run with nativeKernels := nativeKernels }
+
 /-- Use the eager runtime backend. -/
 def eager (run : RunConfig) : RunConfig :=
   run.withBackend .eager
@@ -110,7 +116,8 @@ def withOptions (run : RunConfig) (opts : Options) : RunConfig :=
       backend := opts.backend
       device := if opts.useGpu then .cuda else .cpu
       fastKernels := opts.fastKernels
-      fastGpuMatmulPrecision := opts.fastGpuMatmulPrecision }
+      fastGpuMatmulPrecision := opts.fastGpuMatmulPrecision
+      nativeKernels := opts.nativeKernels }
 
 /-- Build a run configuration from parsed runtime flags and trainer choices. -/
 def fromOptions (opts : Options) (base : RunConfig := {}) : RunConfig :=
@@ -121,6 +128,7 @@ def toOptions (run : RunConfig) : Options :=
   { backend := run.backend
     fastKernels := run.fastKernels
     fastGpuMatmulPrecision := run.fastGpuMatmulPrecision
+    nativeKernels := run.nativeKernels
     useGpu := run.device == .cuda }
 
 /-- CLI spelling for a Float32 runtime mode. -/
@@ -152,6 +160,11 @@ def precisionArgs
   | .fp32 => ["--fast-gpu-matmul-precision", "fp32"]
   | .fp64 => ["--fast-gpu-matmul-precision", "fp64"]
 
+/-- CLI arguments that reproduce a native-kernel provider choice. -/
+def nativeKernelArgs : _root_.Runtime.Autograd.Torch.NativeKernels → List String
+  | .aten => ["--native-kernels", "aten"]
+  | .customCuda => ["--native-kernels", "custom-cuda"]
+
 /-- Parse CLI runtime flags into persistent trainer run settings. -/
 def parseRuntimeArgs (args : List String) (base : RunConfig := {}) :
     Except String (RunConfig × List String) := do
@@ -163,7 +176,8 @@ def parseRuntimeArgs (args : List String) (base : RunConfig := {}) :
         backend := exec.backend
         device := if exec.useGpu then .cuda else .cpu
         fastKernels := exec.fastKernels
-        fastGpuMatmulPrecision := exec.fastGpuMatmulPrecision },
+        fastGpuMatmulPrecision := exec.fastGpuMatmulPrecision
+        nativeKernels := exec.nativeKernels },
       rest)
 
 /-- Resolve runtime flags into a `Trainer.RunConfig` and reject unused trailing arguments. -/
@@ -182,6 +196,7 @@ def toArgs (run : RunConfig) : List String :=
   dtypeArgs run.dtype ++
   backendArgs run.backend ++
   deviceArgs run.device ++
+  nativeKernelArgs run.nativeKernels ++
   (if run.fastKernels then ["--fast-kernels"] else []) ++
   precisionArgs run.fastGpuMatmulPrecision
 
@@ -200,7 +215,8 @@ def fromRunConfig {σ τ : Shape}
     backend := run.backend
     device := run.device
     fastKernels := run.fastKernels
-    fastGpuMatmulPrecision := run.fastGpuMatmulPrecision }
+    fastGpuMatmulPrecision := run.fastGpuMatmulPrecision
+    nativeKernels := run.nativeKernels }
 
 end Config
 

@@ -39,7 +39,8 @@ abbrev Internal.EagerM (α : Type) := ReaderT (Internal.EagerSession α) IO
 This interprets `Ops` primitives by immediately executing them against the hidden mutable tape in
 the current `Internal.EagerSession`.
 -/
-instance {α : Type} [Context α] [Internal.CudaBridge.TensorConv α] [DecidableEq Shape] :
+instance {α : Type} [Context α] [Internal.CudaBridge.TensorConv α]
+    [Internal.ATenBridge.TensorConv α] [DecidableEq Shape] :
     Ops (Internal.EagerM α) α where
   Ref := fun s => TensorRef α s
   const := fun {s} t => fun sess => Internal.EagerSession.const (α := α) sess (sh := s) t

@@ -8,6 +8,7 @@ module
 
 public import NN.Runtime.PyTorch.Export
 public import NN.Runtime.PyTorch.Import
+public import NN.Runtime.PyTorch.ATen
 
 /-!
 # `NN.Runtime.PyTorch`
@@ -22,6 +23,7 @@ This umbrella contains the reusable bridge infrastructure:
 - capture supported PyTorch `nn.Module` graphs into TorchLean IR JSON; and
 - parse those JSON artifacts into shape-checked TorchLean tensors, IR graphs, or verification
   parameter stores.
+- call a small optional ATen/libtorch host-array bridge for native smoke tests.
 
 Model examples and executable round-trips live under `NN.Examples.Interop.PyTorch.*`; keeping them there
 prevents runtime imports from quietly depending on example-only shapes.

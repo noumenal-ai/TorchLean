@@ -456,7 +456,7 @@ change the lower-level runtime semantics.
 def forceGpuArgs
     (exeName : String)
     (args : List String)
-    (extraFlags : List String := ["--fast-kernels"]) :
+    (extraFlags : List String := []) :
     Except String (List String) := do
   if args.contains "--cpu" then
     throw s!"{exeName} is GPU-only; remove --cpu"
@@ -475,7 +475,7 @@ def requireEagerBackend (exeName : String) (args : List String) :
 def forceGpuEagerArgs
     (exeName : String)
     (args : List String)
-    (extraFlags : List String := ["--fast-kernels"]) :
+    (extraFlags : List String := []) :
     Except String (List String) := do
   requireEagerBackend exeName args
   forceGpuArgs exeName args extraFlags
@@ -506,7 +506,7 @@ def runGpuFloat
     (args : List String)
     (banner : TorchLean.Options → String)
     (k : (opts : TorchLean.Options) → (rest : List String) → IO Unit)
-    (extraFlags : List String := ["--fast-kernels"])
+    (extraFlags : List String := [])
     (printOk : Bool := true) : IO UInt32 :=
   runForcedFloat exeName args (fun args => forceGpuArgs exeName args extraFlags) banner k printOk
 
@@ -516,7 +516,7 @@ def runGpuEagerFloat
     (args : List String)
     (banner : TorchLean.Options → String)
     (k : (opts : TorchLean.Options) → (rest : List String) → IO Unit)
-    (extraFlags : List String := ["--fast-kernels"])
+    (extraFlags : List String := [])
     (printOk : Bool := true) : IO UInt32 :=
   runForcedFloat exeName args (fun args => forceGpuEagerArgs exeName args extraFlags) banner k printOk
 

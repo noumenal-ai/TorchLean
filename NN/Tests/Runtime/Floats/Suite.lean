@@ -14,6 +14,7 @@ public import NN.Tests.Runtime.Floats.KnnCheck
 public import NN.Tests.Runtime.Floats.ModelsCheck
 public import NN.Tests.Runtime.Floats.ONNXBridge
 public import NN.Tests.Runtime.Floats.PINNDerivResidual
+public import NN.Tests.Runtime.Floats.PyTorchATen
 public import NN.Tests.Runtime.Floats.PyTorchRoundtripParity
 public import NN.Tests.Runtime.Floats.RLCheck
 public import NN.Tests.Runtime.Floats.RnnGruLstmBpttCheck
@@ -46,6 +47,7 @@ def run : IO Unit := do
   Tests.Floats.IRShapeContracts.run
   Tests.Floats.ModelsCheck.run
   Tests.Floats.ONNXBridge.run
+  Tests.Floats.PyTorchATen.run
   Tests.Floats.PyTorchRoundtripParity.run
   Tests.Floats.KNN.run
   Tests.Floats.RLCheck.run

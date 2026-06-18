@@ -14,6 +14,7 @@ Everything is organized by purpose:
   lint driver.
 - `docs/`: public site, DocGen, and Verso post-processing.
 - `datasets/`: dataset download, conversion, and training-log plotting helpers.
+- `benchmarks/`: optional runtime comparison scripts for native backends and PyTorch baselines.
 - `verification/`: certificate producers and artifact-regeneration workflows.
 - `rl/`: optional reinforcement-learning bridge examples.
 - `sandbox/`: comparator/untrusted-Lean helper tooling.
@@ -47,6 +48,7 @@ These are referenced by examples, docs, or artifact-regeneration workflows:
 - `datasets/download_example_data.py`
 - `datasets/torchlean_data_convert.py`
 - `datasets/plot_trainlog.py`
+- `benchmarks/backend_bench.py`
 - `verification/regenerate_assets.py`
 - `verification/robustness/*`
 - `verification/lirpa/*`
@@ -57,6 +59,10 @@ These are referenced by examples, docs, or artifact-regeneration workflows:
 
 Use the subfolder paths directly, for example
 `python3 scripts/datasets/download_example_data.py --cifar10`.
+
+`benchmarks/backend_bench.py` pairs with `lake exe torchlean_backend_bench`: Lean first writes
+TorchLean backend timings, then the Python script adds a raw PyTorch baseline for the same
+synthetic MLP/CNN/ViT/GPT-style forward workloads and renders comparison plots.
 
 ### Optional Examples and Research Workflows
 
