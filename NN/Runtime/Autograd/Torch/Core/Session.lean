@@ -110,10 +110,10 @@ def axisMapArray {s₁ s₂ : Shape} (cb : Shape.CanBroadcastTo s₁ s₂) : Arr
 end CudaBridge
 
 /-!
-### ATen Bridge (No-Grad Inference)
+### ATen Bridge
 
-ATen tensors are used only for forward-only CUDA inference. Training and backward continue through
-the regular eager CUDA tape until TorchLean has an ATen autograd bridge.
+When `nativeKernels = .aten`, libtorch runs CUDA forward and TorchLean's CUDA tape stores values
+and runs custom backward rules.
 -/
 namespace ATenBridge
 
@@ -134,7 +134,7 @@ def shapeABI (s : Shape) : IO (UInt32 × UInt32 × UInt32 × UInt32 × UInt32) :
     UInt32.ofNat (dims.getD i 1)
   pure (UInt32.ofNat dims.size, dim 0, dim 1, dim 2, dim 3)
 
-/-- Scalar conversion and upload/download methods for the ATen no-grad path. -/
+/-- Scalar conversion and upload/download methods for the ATen forward path. -/
 class TensorConv (α : Type) where
   /-- Whether this scalar type has a real ATen upload/download representation. -/
   supported : Bool
@@ -176,9 +176,9 @@ instance (priority := 10) (α : Type) : TensorConv α where
     throw <| IO.userError
       "torch: aten: this scalar type has no ATenBridge.TensorConv scalar conversion; use Float or select custom CUDA/CPU"
 
-/-- ATen inference is enabled only when the runtime asks for it and the scalar type supports it. -/
+/-- ATen is the active CUDA forward provider (`Options.useATen`). -/
 def enabled {α : Type} [TensorConv α] (opts : Options) : Bool :=
-  opts.useATenInference && TensorConv.supported (α := α)
+  opts.useATen && TensorConv.supported (α := α)
 
 end ATenBridge
 
@@ -244,8 +244,6 @@ structure EagerSession (α : Type) where
   tape : IO.Ref (Runtime.Autograd.Tape α)
   /-- CUDA eager tape used when `opts.useGpu = true`. -/
   cudaTape : IO.Ref (Runtime.Autograd.Cuda.Tape)
-  /-- ATen values used by forward-only CUDA inference when `opts.useATenInference = true`. -/
-  atenValues : IO.Ref (Array ATenBridge.AnyTensor)
   /-- Map from tape leaf ids to trainable parameter objects. -/
   paramsByLeaf : IO.Ref (Std.HashMap Nat (AnyParam α))
   /-- Non-differentiable integer inputs for dynamic indexing operations. -/
@@ -257,10 +255,9 @@ namespace EagerSession
 def new {α : Type} (opts : Options := {}) : IO (EagerSession α) := do
   let tape ← IO.mkRef Runtime.Autograd.Tape.empty
   let cudaTape ← IO.mkRef Runtime.Autograd.Cuda.Tape.empty
-  let atenValues ← IO.mkRef #[]
   let paramsByLeaf ← IO.mkRef (Std.HashMap.emptyWithCapacity)
   let nats ← IO.mkRef #[]
-  pure { opts := opts, tape := tape, cudaTape := cudaTape, atenValues := atenValues,
+  pure { opts := opts, tape := tape, cudaTape := cudaTape,
          paramsByLeaf := paramsByLeaf, nats := nats }
 
 /-- Force-free a CUDA buffer allocation; the external finalizer is safe to call twice. -/
@@ -335,40 +332,6 @@ def releaseCudaAnyBufferArray (xs : Array Runtime.Autograd.Cuda.AnyBuffer) : IO 
   for x in xs do
     releaseCudaAnyBuffer x
 
-/-! #### ATen no-grad side table helpers -/
-
-/-- Append an ATen value to the no-grad side table and return its tensor id. -/
-def pushATenValue {α : Type} (s : EagerSession α) (x : ATenBridge.AnyTensor) :
-    IO (TensorRef α x.s) := do
-  -- ATen no-grad sessions do not allocate nodes in the autograd tape. The `TensorRef` id indexes
-  -- this side table instead, which keeps inference fast while avoiding accidental backward use.
-  let xs ← s.atenValues.get
-  let id := xs.size
-  s.atenValues.set (xs.push x)
-  pure { id := id }
-
-/-- Fetch a shape-erased ATen value by tensor id. -/
-def getATenAny {α : Type} (s : EagerSession α) (id : Nat) : IO ATenBridge.AnyTensor := do
-  let xs ← s.atenValues.get
-  match xs[id]? with
-  | some x => pure x
-  | none => throw <| IO.userError "torch: aten: invalid tensor id"
-
-/-- Fetch an ATen value and check its static shape. -/
-def getATen {α : Type} (s : EagerSession α) {sh : Shape} [DecidableEq Shape]
-    (x : TensorRef α sh) : IO NN.Runtime.PyTorch.ATen.Tensor := do
-  let any ← getATenAny s x.id
-  if _h : any.s = sh then
-    pure any.tensor
-  else
-    throw <| IO.userError <|
-      s!"torch: aten: shape mismatch (expected {Shape.pretty sh}, got {Shape.pretty any.s})"
-
-/-- Record the result of an ATen operation with known output shape. -/
-def recordATen {α : Type} (s : EagerSession α) (sh : Shape)
-    (x : NN.Runtime.PyTorch.ATen.Tensor) : IO (TensorRef α sh) :=
-  pushATenValue s { s := sh, tensor := x }
-
 /-- Release a sparse CUDA gradient map after an optimizer has consumed it. -/
 def releaseCudaGradMap (xs : CudaGradMap) : IO Unit := do
   for (_id, x) in xs.toList do
@@ -408,7 +371,6 @@ def resetTape {α : Type} (s : EagerSession α) : IO Unit := do
     releaseCudaTapeNonParamValues s
   s.tape.set Runtime.Autograd.Tape.empty
   s.cudaTape.set Runtime.Autograd.Cuda.Tape.empty
-  s.atenValues.set #[]
   s.paramsByLeaf.set (Std.HashMap.emptyWithCapacity)
   s.nats.set #[]
 
@@ -438,16 +400,7 @@ This is a dynamic check: we ensure the id exists on the tape and the stored shap
 def getValue {α : Type} [CudaBridge.TensorConv α] [ATenBridge.TensorConv α]
   (s : EagerSession α) {sh : Shape} [DecidableEq Shape]
   (x : TensorRef α sh) : IO (Tensor α sh) := do
-  if ATenBridge.enabled (α := α) s.opts then
-    let any ← getATenAny s x.id
-    let anyHost ← ATenBridge.TensorConv.ofAnyTensor (α := α) any
-    if h : anyHost.s = sh then
-      pure (Tensor.castShape anyHost.t h)
-    else
-      throw <| IO.userError <|
-        s!"torch: shape mismatch when reading ATen value (expected {Shape.pretty sh}, got "
-          ++ s!"{Shape.pretty anyHost.s})"
-  else if Options.device s.opts == .cuda then
+  if Options.device s.opts == .cuda then
     let t ← s.cudaTape.get
     let any ← match t.getValue? x.id with
       | some v => pure v
@@ -479,10 +432,7 @@ PyTorch comparison: like constructing a tensor with `requires_grad=False`.
 def const {α : Type} [CudaBridge.TensorConv α] [ATenBridge.TensorConv α]
   (s : EagerSession α) {sh : Shape} [DecidableEq Shape]
   (v : Tensor α sh) (name : Option String := none) : IO (TensorRef α sh) := do
-  if ATenBridge.enabled (α := α) s.opts then
-    let any ← ATenBridge.TensorConv.toAnyTensor (α := α) s.opts (s := sh) v
-    recordATen s sh any.tensor
-  else if Options.device s.opts == .cuda then
+  if Options.device s.opts == .cuda then
     let anyBuf ← CudaBridge.TensorConv.toAnyBuffer (α := α) (s := sh) v
     let t0 ← s.cudaTape.get
     let (t1, id) :=
@@ -506,10 +456,7 @@ Backward semantics: no gradient flows to `x`.
 def detach {α : Type} [CudaBridge.TensorConv α] [ATenBridge.TensorConv α]
     (s : EagerSession α) {sh : Shape} [DecidableEq Shape]
     (x : TensorRef α sh) (name : Option String := none) : IO (TensorRef α sh) := do
-  if ATenBridge.enabled (α := α) s.opts then
-    let tensor ← getATen s (sh := sh) x
-    recordATen s sh tensor
-  else if Options.device s.opts == .cuda then
+  if Options.device s.opts == .cuda then
     let t0 ← s.cudaTape.get
     let any ← match t0.getValue? x.id with
       | some v => pure v
@@ -603,13 +550,7 @@ def use {α : Type} [CudaBridge.TensorConv α] [ATenBridge.TensorConv α]
   (s : EagerSession α) {sh : Shape} [DecidableEq Shape]
   (p : Param α sh) : IO (TensorRef α sh) := do
   let id ←
-    if ATenBridge.enabled (α := α) s.opts then
-      syncParamCudaToHost (α := α) (sh := sh) p
-      let v ← p.value.get
-      let any ← ATenBridge.TensorConv.toAnyTensor (α := α) s.opts (s := sh) v
-      let ref ← pushATenValue s any
-      pure ref.id
-    else if Options.device s.opts == .cuda then
+    if Options.device s.opts == .cuda then
       let anyBuf ←
         match ← p.cudaValue.get with
         | some any =>
@@ -659,10 +600,7 @@ def input {α : Type} [CudaBridge.TensorConv α] [ATenBridge.TensorConv α]
   (s : EagerSession α) {sh : Shape} [DecidableEq Shape]
   (v : Tensor α sh) (name : Option String := none) (requiresGrad : Bool := false) :
   IO (TensorRef α sh) := do
-  if ATenBridge.enabled (α := α) s.opts then
-    let any ← ATenBridge.TensorConv.toAnyTensor (α := α) s.opts (s := sh) v
-    recordATen s sh any.tensor
-  else if Options.device s.opts == .cuda then
+  if Options.device s.opts == .cuda then
     let anyBuf ← CudaBridge.TensorConv.toAnyBuffer (α := α) (s := sh) v
     let t0 ← s.cudaTape.get
     let (t1, id) := Runtime.Autograd.Cuda.Tape.leaf (t := t0) (value := anyBuf)
@@ -760,6 +698,45 @@ def setNatVec {α : Type} {k : Nat} (s : EagerSession α) (r : NatVecRef k) (v :
     s.nats.set xs'
   else
     throw <| IO.userError "torch: invalid nat vec ref (out of bounds)"
+
+/-- ATen forward for `linear`: libtorch computes `y`, CUDA tape keeps native backward. -/
+def recordLinearATen {α : Type} [CudaBridge.TensorConv α] [ATenBridge.TensorConv α] [DecidableEq Shape]
+    {inDim outDim : Nat}
+    (s : EagerSession α)
+    (w : TensorRef α (.dim outDim (.dim inDim .scalar)))
+    (b : TensorRef α (.dim outDim .scalar))
+    (x : TensorRef α (.dim inDim .scalar)) :
+    IO (TensorRef α (.dim outDim .scalar)) := do
+  let read {sh : Shape} (r : TensorRef α sh) : IO Runtime.Autograd.Cuda.AnyBuffer := do
+    let t ← s.cudaTape.get
+    match t.getValue? r.id with
+    | none => throw <| IO.userError "torch: invalid tensor id (missing CUDA value)"
+    | some v =>
+      if _h : v.s = sh then pure { s := sh, buf := v.buf }
+      else throw <| IO.userError "torch: shape mismatch when reading CUDA value"
+  let wAny ← read (sh := .dim outDim (.dim inDim .scalar)) w
+  let bAny ← read (sh := .dim outDim .scalar) b
+  let xAny ← read (sh := .dim inDim .scalar) x
+  let wHost ← CudaBridge.TensorConv.ofAnyBuffer (α := α) wAny
+  let bHost ← CudaBridge.TensorConv.ofAnyBuffer (α := α) bAny
+  let xHost ← CudaBridge.TensorConv.ofAnyBuffer (α := α) xAny
+  let wT ← (ATenBridge.TensorConv.toAnyTensor (α := α) s.opts (s := wHost.s) wHost.t).map (·.tensor)
+  let bT ← (ATenBridge.TensorConv.toAnyTensor (α := α) s.opts (s := bHost.s) bHost.t).map (·.tensor)
+  let xT ← (ATenBridge.TensorConv.toAnyTensor (α := α) s.opts (s := xHost.s) xHost.t).map (·.tensor)
+  let yT := NN.Runtime.PyTorch.ATen.Tensor.add (NN.Runtime.PyTorch.ATen.Tensor.matmul wT xT) bT
+  let yHost ← ATenBridge.TensorConv.ofAnyTensor (α := α) { s := .dim outDim .scalar, tensor := yT }
+  if h : yHost.s = .dim outDim .scalar then
+    let yAny ← CudaBridge.TensorConv.toAnyBuffer (α := α) (s := .dim outDim .scalar)
+      (Tensor.castShape yHost.t h)
+    let t0 ← s.cudaTape.get
+    let (t1, id) ← okOrThrow <|
+      Runtime.Autograd.Cuda.Tape.linearWithPrecomputedValue (t := t0) (outDim := outDim) (inDim := inDim)
+        w.id b.id x.id yAny.buf
+    s.cudaTape.set t1
+    pure { id := id }
+  else
+    throw <| IO.userError <|
+      s!"torch: aten linear output shape mismatch (expected {Shape.pretty (.dim outDim .scalar)}, got {Shape.pretty yHost.s})"
 
 end EagerSession
 

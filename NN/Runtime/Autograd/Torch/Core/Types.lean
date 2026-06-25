@@ -122,17 +122,17 @@ structure Options where
   -/
   fastGpuMatmulPrecision : Runtime.Autograd.FastKernels.GpuMatmulPrecision := .fp32
   /--
-  Native CUDA kernel provider for eager inference hot paths.
+  Native CUDA kernel provider for eager forward.
 
-  The default is ATen/libtorch when TorchLean was built with `-K libtorch=true`; otherwise the
-  fallback remains the custom CUDA tape. Training/backward still uses the custom CUDA autograd tape.
+  When set to `.aten`, TorchLean uses libtorch/ATen for CUDA forward and TorchLean's CUDA tape for
+  backward. When set to `.customCuda`, forward and backward both use TorchLean's custom CUDA kernels.
   -/
   nativeKernels : NativeKernels := .aten
   /--
-  Run the eager session as a forward-only/no-grad session.
+  Skip autograd during backward (forward still records the CUDA tape when training APIs are used).
 
-  This enables inference-only native providers such as ATen. Training code leaves this false so
-  backward still sees the regular autograd tape.
+  This does not select a different forward engine. With `nativeKernels = .aten`, forward still uses
+  ATen; only the backward pass is omitted when `noGrad = true`.
   -/
   noGrad : Bool := false
   /--
@@ -158,12 +158,13 @@ def device (opts : Options) : Device :=
 def toDevice (opts : Options) (d : Device) : Options :=
   { opts with useGpu := d == .cuda }
 
-/-- Whether this option set should use ATen/libtorch for CUDA no-grad inference. -/
-def useATenInference (opts : Options) : Bool :=
-  -- Keep this deliberately strict. If `noGrad` is false, TorchLean must keep its own tape so
-  -- backward and optimizers still see the usual parameter/gradient objects.
-  opts.noGrad && opts.useGpu && opts.nativeKernels == .aten
+/-- Whether ATen/libtorch is the selected CUDA forward provider. -/
+def useATen (opts : Options) : Bool :=
+  opts.useGpu && opts.nativeKernels == .aten
     && NN.Runtime.PyTorch.ATen.available && NN.Runtime.PyTorch.ATen.cudaAvailable
+
+/-- Backward-compatible alias kept for existing call sites. -/
+abbrev useATenInference (opts : Options) : Bool := opts.useATen
 
 end Options
 

@@ -146,6 +146,33 @@ def linear {outDim inDim : Nat} (t : Tape) (wId bId xId : Nat) : Result (Tape ×
           , (xId, { s := .dim inDim .scalar, buf := dx }) ] }
   pure (t.addNode node)
 
+/-- Linear layer with an ATen-computed forward buffer and native backward. -/
+def linearWithPrecomputedValue {outDim inDim : Nat} (t : Tape) (wId bId xId : Nat) (yBuf : Buffer) :
+    Result (Tape × Nat) := do
+  let out32 ← u32 outDim
+  let in32 ← u32 inDim
+  let one32 : UInt32 := 1
+  let wBuf ← requireValue (t := t) wId (.dim outDim (.dim inDim .scalar))
+  let _bBuf ← requireValue (t := t) bId (.dim outDim .scalar)
+  let xBuf ← requireValue (t := t) xId (.dim inDim .scalar)
+  let node : Node :=
+    { name := some "linear"
+      value := { s := .dim outDim .scalar, buf := yBuf }
+      requires_grad := true
+      parents := [wId, bId, xId]
+      backward := fun dLdyAny => do
+        let dLdy ← requireGrad dLdyAny (.dim outDim .scalar)
+        let g := dLdy.buf
+        let dW := Buffer.bmm g xBuf one32 out32 one32 in32
+        let db := Buffer.copy g
+        let wT := Buffer.transpose2d wBuf out32 in32
+        let dx := Buffer.releaseThen wT <| Buffer.bmm wT g one32 in32 out32 one32
+        pure
+          [ (wId, { s := .dim outDim (.dim inDim .scalar), buf := dW })
+          , (bId, { s := .dim outDim .scalar, buf := db })
+          , (xId, { s := .dim inDim .scalar, buf := dx }) ] }
+  pure (t.addNode node)
+
 /-- Mean-squared-error loss with `"mean"` reduction (single scalar output). -/
 def mseLoss {s : Shape} (t : Tape) (yhatId targetId : Nat) : Result (Tape × Nat) := do
   let yhat ← requireValue (t := t) yhatId s

@@ -75,12 +75,7 @@ def add {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Add α] [D
       Runtime.Autograd.Cuda.Tape.add (t := t0) (s := sh) a.id b.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let aT ← getATen s (sh := sh) a
-    let bT ← getATen s (sh := sh) b
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.add aT bT)
-  else
-    dispatchCudaOpt (α := α) s "add" cpu cuda
+  dispatchCudaOpt (α := α) s "add" cpu cuda
 
 /-- Record elementwise subtraction `a - b`. PyTorch: `torch.sub`. -/
 def sub {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Sub α] [Zero α] [DecidableEq Shape] {sh : Shape}
@@ -96,12 +91,7 @@ def sub {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Sub α] [Z
       Runtime.Autograd.Cuda.Tape.sub (t := t0) (s := sh) a.id b.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let aT ← getATen s (sh := sh) a
-    let bT ← getATen s (sh := sh) b
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.sub aT bT)
-  else
-    dispatchCudaOpt (α := α) s "sub" cpu cuda
+  dispatchCudaOpt (α := α) s "sub" cpu cuda
 
 /-- Record elementwise multiplication `a * b`. PyTorch: `torch.mul`. -/
 def mul {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Mul α] [DecidableEq Shape] {sh : Shape}
@@ -117,12 +107,7 @@ def mul {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Mul α] [D
       Runtime.Autograd.Cuda.Tape.mul (t := t0) (s := sh) a.id b.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let aT ← getATen s (sh := sh) a
-    let bT ← getATen s (sh := sh) b
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.mul aT bT)
-  else
-    dispatchCudaOpt (α := α) s "mul" cpu cuda
+  dispatchCudaOpt (α := α) s "mul" cpu cuda
 
 /-- Record scaling by a scalar constant. PyTorch: `x * c`. -/
 def scale {α : Type} [CudaBridge.TensorConv α] [ATenBridge.TensorConv α]
@@ -141,12 +126,7 @@ def scale {α : Type} [CudaBridge.TensorConv α] [ATenBridge.TensorConv α]
       Runtime.Autograd.Cuda.Tape.scale (t := t0) (s := sh) x.id cF
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    let cF ← ATenBridge.TensorConv.toFloat (α := α) c
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.scale xT cF)
-  else
-    dispatchCudaOpt (α := α) s "scale" cpu cuda
+  dispatchCudaOpt (α := α) s "scale" cpu cuda
 
 /-- Record elementwise absolute value. PyTorch: `torch.abs`. -/
 def abs {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α] [DecidableRel ((· > ·) : α → α → Prop)]
@@ -163,11 +143,7 @@ def abs {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α
       Runtime.Autograd.Cuda.Tape.abs (t := t0) (s := sh) x.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.abs xT)
-  else
-    dispatchCudaOpt (α := α) s "abs" cpu cuda
+  dispatchCudaOpt (α := α) s "abs" cpu cuda
 
 /-- Record elementwise square root. PyTorch: `torch.sqrt`. -/
 def sqrt {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α] [DecidableRel ((· > ·) : α → α → Prop)]
@@ -184,11 +160,7 @@ def sqrt {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context �
       Runtime.Autograd.Cuda.Tape.sqrt (t := t0) (s := sh) x.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.sqrt xT)
-  else
-    dispatchCudaOpt (α := α) s "sqrt" cpu cuda
+  dispatchCudaOpt (α := α) s "sqrt" cpu cuda
 
 /-- Record elementwise clamp to `[minVal,maxVal]`. PyTorch: `torch.clamp`. -/
 def clamp {α : Type} [CudaBridge.TensorConv α] [ATenBridge.TensorConv α] (s : EagerSession α) [Context α]
@@ -207,13 +179,7 @@ def clamp {α : Type} [CudaBridge.TensorConv α] [ATenBridge.TensorConv α] (s :
       Runtime.Autograd.Cuda.Tape.clamp (t := t0) (s := sh) x.id lo hi
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    let lo ← ATenBridge.TensorConv.toFloat (α := α) minVal
-    let hi ← ATenBridge.TensorConv.toFloat (α := α) maxVal
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.clamp xT lo hi)
-  else
-    dispatchCudaOpt (α := α) s "clamp" cpu cuda
+  dispatchCudaOpt (α := α) s "clamp" cpu cuda
 
 /-- Record elementwise maximum. PyTorch: `torch.maximum`. -/
 def max {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α] [DecidableRel ((· > ·) : α → α → Prop)]
@@ -230,12 +196,7 @@ def max {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α
       Runtime.Autograd.Cuda.Tape.max (t := t0) (s := sh) a.id b.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let aT ← getATen s (sh := sh) a
-    let bT ← getATen s (sh := sh) b
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.maximum aT bT)
-  else
-    dispatchCudaOpt (α := α) s "max" cpu cuda
+  dispatchCudaOpt (α := α) s "max" cpu cuda
 
 /-- Record elementwise minimum. PyTorch: `torch.minimum`. -/
 def min {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α] [DecidableRel ((· > ·) : α → α → Prop)]
@@ -252,12 +213,7 @@ def min {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α
       Runtime.Autograd.Cuda.Tape.min (t := t0) (s := sh) a.id b.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let aT ← getATen s (sh := sh) a
-    let bT ← getATen s (sh := sh) b
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.minimum aT bT)
-  else
-    dispatchCudaOpt (α := α) s "min" cpu cuda
+  dispatchCudaOpt (α := α) s "min" cpu cuda
 
 /-- Record elementwise ReLU. PyTorch: `torch.relu` / `torch.nn.functional.relu`. -/
 def relu {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α]
@@ -275,11 +231,7 @@ def relu {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α]
       Runtime.Autograd.Cuda.Tape.relu (t := t0) (s := sh) x.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.relu xT)
-  else
-    dispatchCudaOpt (α := α) s "relu" cpu cuda
+  dispatchCudaOpt (α := α) s "relu" cpu cuda
 
 /-- Record elementwise sigmoid. PyTorch: `torch.sigmoid`. -/
 def sigmoid {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α] [DecidableEq Shape]
@@ -294,11 +246,7 @@ def sigmoid {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Contex
     let (t1, id) ← okOrThrow (Runtime.Autograd.Cuda.Tape.sigmoid (t := t0) (s := sh) x.id)
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.sigmoid xT)
-  else
-    dispatchCudaOpt (α := α) s "sigmoid" cpu cuda
+  dispatchCudaOpt (α := α) s "sigmoid" cpu cuda
 
 /-- Record elementwise tanh. PyTorch: `torch.tanh`. -/
 def tanh {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α] [DecidableEq Shape]
@@ -313,11 +261,7 @@ def tanh {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context �
     let (t1, id) ← okOrThrow (Runtime.Autograd.Cuda.Tape.tanh (t := t0) (s := sh) x.id)
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.tanh xT)
-  else
-    dispatchCudaOpt (α := α) s "tanh" cpu cuda
+  dispatchCudaOpt (α := α) s "tanh" cpu cuda
 
 /--
 Record softmax (shape-preserving).
@@ -337,11 +281,7 @@ def softmax {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Contex
     let (t1, id) ← okOrThrow (Runtime.Autograd.Cuda.Tape.softmax (t := t0) (s := sh) x.id)
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.softmaxLastDim xT)
-  else
-    dispatchCudaOpt (α := α) s "softmax" cpu cuda
+  dispatchCudaOpt (α := α) s "softmax" cpu cuda
 
 /--
 Record stable log-softmax (shape-preserving, last-axis convention).
@@ -360,11 +300,7 @@ def logSoftmax {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Con
     let (t1, id) ← okOrThrow (Runtime.Autograd.Cuda.Tape.logSoftmax (t := t0) (s := sh) x.id)
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.logSoftmaxLastDim xT)
-  else
-    dispatchCudaOpt (α := α) s "log_softmax" cpu cuda
+  dispatchCudaOpt (α := α) s "log_softmax" cpu cuda
 
 /-- Record elementwise softplus. PyTorch: `torch.nn.functional.softplus`. -/
 def softplus {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α] [DecidableEq Shape]
@@ -379,11 +315,7 @@ def softplus {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Conte
     let (t1, id) ← okOrThrow (Runtime.Autograd.Cuda.Tape.softplus (t := t0) (s := sh) x.id)
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.softplus xT)
-  else
-    dispatchCudaOpt (α := α) s "softplus" cpu cuda
+  dispatchCudaOpt (α := α) s "softplus" cpu cuda
 
 /-- Record elementwise exponential. PyTorch: `torch.exp`. -/
 def exp {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α] [DecidableEq Shape]
@@ -399,11 +331,7 @@ def exp {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α
       Runtime.Autograd.Cuda.Tape.exp (t := t0) (s := sh) x.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.exp xT)
-  else
-    dispatchCudaOpt (α := α) s "exp" cpu cuda
+  dispatchCudaOpt (α := α) s "exp" cpu cuda
 
 /-- Record elementwise log. PyTorch: `torch.log`. -/
 def log {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α] [DecidableEq Shape]
@@ -419,11 +347,7 @@ def log {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α
       Runtime.Autograd.Cuda.Tape.log (t := t0) (s := sh) x.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.log xT)
-  else
-    dispatchCudaOpt (α := α) s "log" cpu cuda
+  dispatchCudaOpt (α := α) s "log" cpu cuda
 
 /-- Record elementwise inverse `1/x`. PyTorch: `torch.reciprocal`. -/
 def inv {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α] [DecidableEq Shape]
@@ -439,11 +363,7 @@ def inv {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α
       Runtime.Autograd.Cuda.Tape.inv (t := t0) (s := sh) x.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.inv xT)
-  else
-    dispatchCudaOpt (α := α) s "inv" cpu cuda
+  dispatchCudaOpt (α := α) s "inv" cpu cuda
 
 /--
 Record elementwise log with epsilon guard.
@@ -464,13 +384,7 @@ def safeLog {α : Type} [CudaBridge.TensorConv α] [ATenBridge.TensorConv α] (s
       Runtime.Autograd.Cuda.Tape.safeLog (t := t0) (s := sh) x.id epsF
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    let epsF ← ATenBridge.TensorConv.toFloat (α := α) ε
-    recordATen s sh (NN.Runtime.PyTorch.ATen.Tensor.log
-      (NN.Runtime.PyTorch.ATen.Tensor.clamp xT epsF 3.4028234663852886e38))
-  else
-    dispatchCudaOpt (α := α) s "safe_log" cpu cuda
+  dispatchCudaOpt (α := α) s "safe_log" cpu cuda
 
 /-- Sum-reduce all elements to a scalar. PyTorch: `x.sum()`. -/
 def sum {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Add α] [Zero α] [DecidableEq Shape]
@@ -486,11 +400,7 @@ def sum {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Add α] [Z
       Runtime.Autograd.Cuda.Tape.sum (t := t0) (s := sh) x.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    recordATen s Shape.scalar (NN.Runtime.PyTorch.ATen.Tensor.sumAll xT)
-  else
-    dispatchCudaOpt (α := α) s "sum" cpu cuda
+  dispatchCudaOpt (α := α) s "sum" cpu cuda
 
 /-- Flatten a tensor to a 1D vector. PyTorch: `torch.flatten`. -/
 def flatten {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Inhabited α] [DecidableEq Shape] {sh : Shape}
@@ -506,13 +416,7 @@ def flatten {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Inhabi
       Runtime.Autograd.Cuda.Tape.flatten (t := t0) (s := sh) x.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    let outSh : Shape := .dim (Shape.size sh) .scalar
-    let (rank, d0, d1, d2, d3) ← ATenBridge.shapeABI outSh
-    recordATen s outSh (NN.Runtime.PyTorch.ATen.Tensor.reshapeND xT rank d0 d1 d2 d3)
-  else
-    dispatchCudaOpt (α := α) s "flatten" cpu cuda
+  dispatchCudaOpt (α := α) s "flatten" cpu cuda
 
 /--
 Reshape a tensor while preserving total number of elements.
@@ -532,12 +436,7 @@ def reshape {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Inhabi
       Runtime.Autograd.Cuda.Tape.reshape (t := t0) (s₁ := sh1) (s₂ := sh2) x.id h
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh1) x
-    let (rank, d0, d1, d2, d3) ← ATenBridge.shapeABI sh2
-    recordATen s sh2 (NN.Runtime.PyTorch.ATen.Tensor.reshapeND xT rank d0 d1 d2 d3)
-  else
-    dispatchCudaOpt (α := α) s "reshape" cpu cuda
+  dispatchCudaOpt (α := α) s "reshape" cpu cuda
 
 /-- Transpose a 2D matrix. PyTorch: `x.t()` / `x.transpose(0,1)`. -/
 def transpose2d {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [DecidableEq Shape] {m n : Nat}
@@ -553,13 +452,7 @@ def transpose2d {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [De
       Runtime.Autograd.Cuda.Tape.transpose2d (t := t0) (m := m) (n := n) x.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let inSh : Shape := .dim m (.dim n .scalar)
-    let outSh : Shape := .dim n (.dim m .scalar)
-    let xT ← getATen s (sh := inSh) x
-    recordATen s outSh (NN.Runtime.PyTorch.ATen.Tensor.transpose2d xT)
-  else
-    dispatchCudaOpt (α := α) s "transpose2d" cpu cuda
+  dispatchCudaOpt (α := α) s "transpose2d" cpu cuda
 
 /-- Swap two adjacent axes at a given depth. PyTorch analogue: `x.transpose(dim, dim+1)`. -/
 def swapAdjacentAtDepth {α : Type} (s : EagerSession α) [DecidableEq Shape] {sh : Shape}
@@ -648,12 +541,7 @@ def broadcastTo {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [In
       Runtime.Autograd.Cuda.Tape.broadcastTo (t := t0) (s₁ := sh1) (s₂ := sh2) cb x.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh1) x
-    let (rank, d0, d1, d2, d3) ← ATenBridge.shapeABI sh2
-    recordATen s sh2 (NN.Runtime.PyTorch.ATen.Tensor.broadcastToND xT rank d0 d1 d2 d3)
-  else
-    dispatchCudaOpt (α := α) s "broadcastTo" cpu cuda
+  dispatchCudaOpt (α := α) s "broadcastTo" cpu cuda
 
 /-- Sum-reduce along `axis`. PyTorch: `torch.sum(x, dim=axis)`. -/
 def reduceSum {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Add α] [Zero α] [Inhabited α] [DecidableEq Shape]
@@ -670,12 +558,7 @@ def reduceSum {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Add 
       Runtime.Autograd.Cuda.Tape.reduceSum (s := sh) axis (t := t0) x.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    recordATen s (shapeAfterSum sh axis)
-      (NN.Runtime.PyTorch.ATen.Tensor.sumAxis xT (UInt32.ofNat axis))
-  else
-    dispatchCudaOpt (α := α) s "reduce_sum" cpu cuda
+  dispatchCudaOpt (α := α) s "reduce_sum" cpu cuda
 
 /-- Mean-reduce along `axis`. PyTorch: `torch.mean(x, dim=axis)`. -/
 def reduceMean {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α] [DecidableEq Shape]
@@ -692,12 +575,7 @@ def reduceMean {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Con
       Runtime.Autograd.Cuda.Tape.reduceMean (s := sh) axis (t := t0) x.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := sh) x
-    recordATen s (shapeAfterSum sh axis)
-      (NN.Runtime.PyTorch.ATen.Tensor.meanAxis xT (UInt32.ofNat axis))
-  else
-    dispatchCudaOpt (α := α) s "reduce_mean" cpu cuda
+  dispatchCudaOpt (α := α) s "reduce_mean" cpu cuda
 
 /-- Gather a scalar from a 1D vector with a `Fin n` index. PyTorch: `x[i]`. -/
 def gatherScalar {α : Type} (s : EagerSession α) [Zero α] [DecidableEq Shape]
@@ -886,12 +764,7 @@ def linear {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Inhabit
     s.cudaTape.set t1
     pure (some { id := id })
   if ATenBridge.enabled (α := α) s.opts then
-    let wT ← getATen s (sh := .dim outDim (.dim inDim .scalar)) w
-    let bT ← getATen s (sh := .dim outDim .scalar) b
-    let xT ← getATen s (sh := .dim inDim .scalar) x
-    let yT := NN.Runtime.PyTorch.ATen.Tensor.add
-      (NN.Runtime.PyTorch.ATen.Tensor.matmul wT xT) bT
-    recordATen s (.dim outDim .scalar) yT
+    s.recordLinearATen w b x
   else
     dispatchCudaOpt (α := α) s "linear" cpu cuda
 
@@ -944,14 +817,7 @@ def layerNorm {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Cont
       x.id gamma.id beta.id)
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := .dim seqLen (.dim embedDim .scalar)) x
-    let gammaT ← getATen s (sh := .dim embedDim .scalar) gamma
-    let betaT ← getATen s (sh := .dim embedDim .scalar) beta
-    recordATen s (.dim seqLen (.dim embedDim .scalar))
-      (NN.Runtime.PyTorch.ATen.Tensor.layerNormLastDim xT gammaT betaT (1e-5 : Float))
-  else
-    dispatchCudaOpt (α := α) s "layer_norm" cpu cuda
+  dispatchCudaOpt (α := α) s "layer_norm" cpu cuda
 
 /-- BatchNorm for channel-first images `(C,H,W)` (no batch axis). PyTorch: `nn.BatchNorm2d`
   (conceptually). -/
@@ -980,16 +846,7 @@ def batchnormChannelFirst {α : Type} (s : EagerSession α) [ATenBridge.TensorCo
       x.id gamma.id beta.id)
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := xSh) x
-    let gammaT ← getATen s (sh := affineSh) gamma
-    let betaT ← getATen s (sh := affineSh) beta
-    -- TorchLean's spec normalizes one channel-first image over spatial coordinates. The ATen
-    -- bridge computes that same stateless formula; it does not use PyTorch running statistics.
-    recordATen s xSh
-      (NN.Runtime.PyTorch.ATen.Tensor.batchnormChannelFirst xT gammaT betaT (1e-6 : Float))
-  else
-    dispatchCudaOpt (α := α) s "batchnorm_channel_first" cpu cuda
+  dispatchCudaOpt (α := α) s "batchnorm_channel_first" cpu cuda
 
 /-- Multi-head self-attention (typed, proof-friendly). PyTorch: `nn.MultiheadAttention`
   (conceptually). -/
@@ -1017,24 +874,7 @@ def multiHeadAttention {α : Type} (s : EagerSession α) [ATenBridge.TensorConv 
       wq.id wk.id wv.id wo.id x.id (mask := mask) (useFlash := s.opts.fastKernels))
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let wqT ← getATen s (sh := .dim dModel (.dim (numHeads * headDim) .scalar)) wq
-    let wkT ← getATen s (sh := .dim dModel (.dim (numHeads * headDim) .scalar)) wk
-    let wvT ← getATen s (sh := .dim dModel (.dim (numHeads * headDim) .scalar)) wv
-    let woT ← getATen s (sh := .dim (numHeads * headDim) (.dim dModel .scalar)) wo
-    let xT ← getATen s (sh := .dim n (.dim dModel .scalar)) x
-    let (maskT, hasMask) ←
-      match mask with
-      | none => pure (xT, (0 : UInt32))
-      | some m => do
-          let a := Runtime.Autograd.Cuda.Convert.flattenBoolMask (s := .dim n (.dim n .scalar)) m
-          pure (NN.Runtime.PyTorch.ATen.Tensor.fromFloatArrayND
-            a 2 (UInt32.ofNat n) (UInt32.ofNat n) 1 1 .cuda, (1 : UInt32))
-    recordATen s (.dim n (.dim dModel .scalar))
-      (NN.Runtime.PyTorch.ATen.Tensor.multiHeadAttention
-        wqT wkT wvT woT xT maskT hasMask (UInt32.ofNat numHeads) (UInt32.ofNat headDim))
-  else
-    dispatchCudaOpt (α := α) s "multi_head_attention" cpu cuda
+  dispatchCudaOpt (α := α) s "multi_head_attention" cpu cuda
 
 /--
 N-D convolution for channels-first tensors `(inC, spatial...)` (no batch axis).
@@ -1101,18 +941,7 @@ def conv2d {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context
         kernel.id bias.id input.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let inputT ← getATen s (sh := .dim inC (.dim inH (.dim inW .scalar))) input
-    let kernelT ← getATen s (sh := .dim outC (.dim inC (.dim kH (.dim kW .scalar)))) kernel
-    let biasT ← getATen s (sh := .dim outC .scalar) bias
-    let outSh : Shape :=
-      .dim outC (.dim ((inH + 2 * padding - kH) / stride + 1)
-        (.dim ((inW + 2 * padding - kW) / stride + 1) .scalar))
-    recordATen s outSh
-      (NN.Runtime.PyTorch.ATen.Tensor.conv2d inputT kernelT biasT
-        (UInt32.ofNat stride) (UInt32.ofNat padding))
-  else
-    dispatchCudaOpt (α := α) s "conv2d" cpu cuda
+  dispatchCudaOpt (α := α) s "conv2d" cpu cuda
 
 /--
 N-D transpose convolution for channels-first tensors `(inC, spatial...)` (no batch axis).
@@ -1206,13 +1035,7 @@ def matmul {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context
       Runtime.Autograd.Cuda.Tape.matmul (t := t0) (m := m) (n := n) (p := p) a.id b.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let aT ← getATen s (sh := .dim m (.dim n .scalar)) a
-    let bT ← getATen s (sh := .dim n (.dim p .scalar)) b
-    recordATen s (.dim m (.dim p .scalar))
-      (NN.Runtime.PyTorch.ATen.Tensor.matmul aT bT)
-  else
-    dispatchCudaOpt (α := α) s "matmul" cpu cuda
+  dispatchCudaOpt (α := α) s "matmul" cpu cuda
 
 /-- Batched matrix multiplication. PyTorch: `torch.bmm`. -/
 def bmm {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Add α] [Mul α] [Zero α] [DecidableEq Shape]
@@ -1232,13 +1055,7 @@ def bmm {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Add α] [M
       Runtime.Autograd.Cuda.Tape.bmm (t := t0) (batch := batch) (m := m) (n := n) (p := p) a.id b.id
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let aT ← getATen s (sh := .dim batch (.dim m (.dim n .scalar))) a
-    let bT ← getATen s (sh := .dim batch (.dim n (.dim p .scalar))) b
-    recordATen s (.dim batch (.dim m (.dim p .scalar)))
-      (NN.Runtime.PyTorch.ATen.Tensor.matmul aT bT)
-  else
-    dispatchCudaOpt (α := α) s "bmm" cpu cuda
+  dispatchCudaOpt (α := α) s "bmm" cpu cuda
 
 /-- Concatenate two vectors along dim 0. PyTorch: `torch.cat([a,b], dim=0)`. -/
 def concatVectors {α : Type} (s : EagerSession α) [Context α]
@@ -1426,15 +1243,7 @@ def maxPool2d {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Cont
           Runtime.Autograd.Cuda.torchleanMaxPool2dBwdCuda xBuf dLdy inCU32 inHU32 inWU32 kHU32 kWU32 strideU32 paddingU32)
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := inSh) x
-    -- PyTorch pooling expects NCHW. The native bridge accepts TorchLean's `(C,H,W)` tensors and
-    -- temporarily adds/removes the batch dimension.
-    recordATen s outSh
-      (NN.Runtime.PyTorch.ATen.Tensor.maxPool2d xT
-        (UInt32.ofNat kH) (UInt32.ofNat kW) (UInt32.ofNat stride) 0)
-  else
-    dispatchCudaOpt (α := α) s "max_pool2d" cpu cuda
+  dispatchCudaOpt (α := α) s "max_pool2d" cpu cuda
 
 /-- 2D max-pooling with padding (no batch axis). PyTorch: `max_pool2d(..., padding=...)`. -/
 def maxPool2dPad {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α] [DecidableEq Shape]
@@ -1472,13 +1281,7 @@ def maxPool2dPad {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [C
           Runtime.Autograd.Cuda.torchleanMaxPool2dBwdCuda xBuf dLdy inCU32 inHU32 inWU32 kHU32 kWU32 strideU32 paddingU32)
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := inSh) x
-    recordATen s outSh
-      (NN.Runtime.PyTorch.ATen.Tensor.maxPool2d xT
-        (UInt32.ofNat kH) (UInt32.ofNat kW) (UInt32.ofNat stride) (UInt32.ofNat padding))
-  else
-    dispatchCudaOpt (α := α) s "max_pool2d_pad" cpu cuda
+  dispatchCudaOpt (α := α) s "max_pool2d_pad" cpu cuda
 
 /-- Alias for `max_pool2d_pad` (PyTorch-style shorthand). -/
 abbrev maxPoolPad {α : Type} := maxPool2dPad (α := α)
@@ -1532,13 +1335,7 @@ def avgPool2d {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Cont
       h1 h2 x.id)
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := inSh) x
-    recordATen s outSh
-      (NN.Runtime.PyTorch.ATen.Tensor.avgPool2d xT
-        (UInt32.ofNat kH) (UInt32.ofNat kW) (UInt32.ofNat stride) 0)
-  else
-    dispatchCudaOpt (α := α) s "avg_pool2d" cpu cuda
+  dispatchCudaOpt (α := α) s "avg_pool2d" cpu cuda
 
 /-- 2D average-pooling with padding (no batch axis). PyTorch: `avg_pool2d(..., padding=...)`. -/
 def avgPool2dPad {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [Context α] [DecidableEq Shape]
@@ -1566,15 +1363,7 @@ def avgPool2dPad {α : Type} (s : EagerSession α) [ATenBridge.TensorConv α] [C
       h1 h2 x.id)
     s.cudaTape.set t1
     pure (some { id := id })
-  if ATenBridge.enabled (α := α) s.opts then
-    let xT ← getATen s (sh := inSh) x
-    -- Padded avg-pool intentionally uses PyTorch's default `count_include_pad=true`, matching the
-    -- current TorchLean padded average-pooling spec.
-    recordATen s outSh
-      (NN.Runtime.PyTorch.ATen.Tensor.avgPool2d xT
-        (UInt32.ofNat kH) (UInt32.ofNat kW) (UInt32.ofNat stride) (UInt32.ofNat padding))
-  else
-    dispatchCudaOpt (α := α) s "avg_pool2d_pad" cpu cuda
+  dispatchCudaOpt (α := α) s "avg_pool2d_pad" cpu cuda
 
 /-- Alias for `avg_pool2d_pad` (PyTorch-style shorthand). -/
 abbrev avgPoolPad {α : Type} := avgPool2dPad (α := α)

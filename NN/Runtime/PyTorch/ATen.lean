@@ -17,9 +17,8 @@ This module is intentionally narrow. It gives TorchLean a real native path to ca
 without going through Python. The opaque tensor handle is a runtime object, not proof evidence:
 theorems still need specs, contracts, or certificates if they claim agreement with Lean semantics.
 
-The first supported use case is CUDA no-grad inference. Training still records TorchLean's own
-autograd tape; ATen kernels only replace forward values when the session explicitly opts into the
-no-grad side table.
+The ATen mode (`nativeKernels = .aten`) uses libtorch for CUDA forward and TorchLean's CUDA tape
+for backward. `noGrad` only skips the backward pass; it does not select a separate forward engine.
 -/
 
 @[expose] public section
